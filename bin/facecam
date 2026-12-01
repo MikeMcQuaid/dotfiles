@@ -1,0 +1,132 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+minimum_ruby_major_version = 4
+if RUBY_VERSION.to_i < minimum_ruby_major_version
+  abort "facecam requires Ruby #{minimum_ruby_major_version} or newer (running #{RUBY_VERSION})"
+end
+
+# USB controls for the original Elgato Facecam.
+module Facecam
+  module_function
+
+  def load_libusb
+    # RubyGems and Bundler warn about unrelated gems with missing native extensions.
+    previous_warning_level = $VERBOSE
+    $VERBOSE = nil
+    Gem.use_paths(Gem.user_dir, [Gem.user_dir])
+    libusb_version_requirement = "~> 0.8.0"
+    begin
+      gem "libusb", libusb_version_requirement
+    rescue Gem::LoadError
+      $stderr.puts "Installing libusb in #{Gem.dir}. Building native extensions may take a minute."
+      require "bundler/inline"
+      gemfile { gem "libusb", libusb_version_requirement, source: "https://rubygems.org", require: false }
+    end
+
+    # A cached build can leave the USB library in RubyGems' extension directory.
+    ENV["DYLD_LIBRARY_PATH"] =
+      [ENV.fetch("DYLD_LIBRARY_PATH", nil), Gem.loaded_specs.fetch("libusb").extension_dir].compact.join(File::PATH_SEPARATOR)
+    require "libusb"
+  ensure
+    $VERBOSE = previous_warning_level
+  end
+
+  ELGATO_VENDOR_IDENTIFIER = 0x0fd9
+  FACECAM_PRODUCT_IDENTIFIER = 0x0078
+
+  def with_facecam(&block)
+    load_libusb
+    begin
+      matching_cameras = LIBUSB::Context.new.devices(
+        idVendor:  ELGATO_VENDOR_IDENTIFIER,
+        idProduct: FACECAM_PRODUCT_IDENTIFIER,
+      )
+      abort "Elgato Facecam not found. Check the KVM is switched to this Mac." if matching_cameras.empty?
+      abort "Multiple original Facecams connected. Connect just the one to adjust." unless matching_cameras.one?
+
+      matching_cameras.first.open(&block)
+    # Name the source of the error at the point where we report it.
+    rescue LIBUSB::Error => usb_error # rubocop:disable Naming/RescuedExceptionsVariableName
+      abort "Cannot access Facecam: #{usb_error.message}"
+    end
+  end
+
+  WRITE_TO_CAMERA_INTERFACE = 0x21
+  READ_FROM_CAMERA_INTERFACE = 0xa1
+  SET_CURRENT_CONTROL_VALUE = 0x01
+  GET_CURRENT_CONTROL_VALUE = 0x81
+  CAMERA_TERMINAL_INDEX = 0x0100 # Terminal 1 on VideoControl interface 0
+  ABSOLUTE_ZOOM_CONTROL = 0x0b00
+
+  ZOOM_STEP_IN_PERCENTAGE_POINTS = 10
+  ZOOM_PERCENTAGES = (100..400).step(ZOOM_STEP_IN_PERCENTAGE_POINTS).to_a.freeze
+  USAGE_ERROR_EXIT_STATUS = 2
+
+  def zoom(percentage_argument = nil)
+    if percentage_argument
+      requested_percentage = percentage_argument.to_i
+      percentage_index = ZOOM_PERCENTAGES.index(requested_percentage)
+      if percentage_index.nil? || !percentage_argument.match?(/\A\s*\+?\d+%?\z/)
+        warn "Zoom must be #{ZOOM_PERCENTAGES.first}% to #{ZOOM_PERCENTAGES.last}% " \
+             "in steps of #{ZOOM_STEP_IN_PERCENTAGE_POINTS}%."
+        exit USAGE_ERROR_EXIT_STATUS
+      end
+    end
+
+    with_facecam do |camera|
+      zoom_control_address = { wValue: ABSOLUTE_ZOOM_CONTROL, wIndex: CAMERA_TERMINAL_INDEX }
+      first_camera_step = 1
+      zoom_step_encoding = "v" # Unsigned 16-bit little-endian
+      bytes_per_zoom_step = 2
+      if percentage_index
+        requested_step = first_camera_step + percentage_index
+        bytes_written = camera.control_transfer(
+          **zoom_control_address,
+          bmRequestType: WRITE_TO_CAMERA_INTERFACE,
+          bRequest:      SET_CURRENT_CONTROL_VALUE,
+          dataOut:       [requested_step].pack(zoom_step_encoding),
+        )
+        if bytes_written != bytes_per_zoom_step
+          abort "Incomplete Facecam zoom write (#{bytes_written} of #{bytes_per_zoom_step} bytes)"
+        end
+      end
+
+      response_bytes = camera.control_transfer(
+        **zoom_control_address,
+        bmRequestType: READ_FROM_CAMERA_INTERFACE,
+        bRequest:      GET_CURRENT_CONTROL_VALUE,
+        dataIn:        bytes_per_zoom_step,
+      )
+      if response_bytes.bytesize != bytes_per_zoom_step
+        abort "Incomplete Facecam zoom read (#{response_bytes.bytesize} of #{bytes_per_zoom_step} bytes)"
+      end
+      reported_step = response_bytes.unpack1(zoom_step_encoding)
+      unless reported_step.between?(first_camera_step, ZOOM_PERCENTAGES.size)
+        abort "Facecam returned an unexpected zoom step (#{reported_step})"
+      end
+
+      reported_percentage = ZOOM_PERCENTAGES.fetch(reported_step - first_camera_step)
+      if requested_percentage && reported_percentage != requested_percentage
+        abort "Requested #{requested_percentage}% but Facecam reported #{reported_percentage}%"
+      end
+      puts "#{reported_percentage}%"
+    end
+  end
+
+  def run(arguments)
+    usage_message = "Usage: facecam zoom [#{ZOOM_PERCENTAGES.first}-#{ZOOM_PERCENTAGES.last}]  " \
+                    "(in steps of #{ZOOM_STEP_IN_PERCENTAGE_POINTS}%)"
+    command, command_argument, *extra_arguments = arguments
+    if arguments.one? && %w[-h --help].include?(command)
+      puts usage_message
+    elsif command == "zoom" && extra_arguments.empty?
+      zoom(command_argument)
+    else
+      warn usage_message
+      exit USAGE_ERROR_EXIT_STATUS
+    end
+  end
+end
+
+Facecam.run(ARGV)
