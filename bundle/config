@@ -1,5 +1,5 @@
 ---
-BUNDLE_PATH: "vendor/bundle"
+BUNDLE_PATH: "~/.local/share/gem"
 BUNDLE_AUTO_INSTALL: "true"
-BUNDLE_CLEAN: "true"
+BUNDLE_CLEAN: "false"
 BUNDLE_GLOBAL_GEM_CACHE: "true"

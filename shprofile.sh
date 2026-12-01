@@ -93,6 +93,44 @@ setup_homebrew() {
   source "${HOMEBREW_SHELLENV_CACHE}"
 }
 
+setup_user_gems() {
+  local ruby_bin gem_root cached_ruby cached_root cache_tmp
+  local gem_cache="${SHELL_CACHE_DIR}/user-gems"
+
+  [ -z "${GEM_HOME}" ] || return 0
+  ruby_bin="$(command -v ruby)" || return 0
+  gem_root="${XDG_DATA_HOME:-${HOME}/.local/share}/gem"
+  [ -e "${HOME}/.gem" ] && gem_root="${HOME}/.gem"
+
+  # Compare the cached symlink target without running realpath on a cache hit.
+  if [ -s "${gem_cache}" ] && [ ! "${ruby_bin}" -nt "${gem_cache}" ]; then
+    {
+      read -r cached_ruby && read -r cached_root &&
+        [ "${ruby_bin}" -ef "${cached_ruby}" ] && [ "${gem_root}" = "${cached_root}" ] &&
+        read -r GEM_HOME
+    } < "${gem_cache}" || GEM_HOME=
+  fi
+
+  if [ -z "${GEM_HOME}" ]; then
+    cached_ruby="$(realpath "${ruby_bin}" 2>/dev/null)" || cached_ruby=
+    GEM_HOME="$(ruby -rrubygems -e 'print Gem.user_dir')" || return
+    if [ "${ruby_bin}" -ef "${cached_ruby}" ] && ensure_shell_cache_dir &&
+       cache_tmp="$(mktemp "${gem_cache}.XXXXXX")"; then
+      {
+        printf '%s\n' "${cached_ruby}" "${gem_root}" "${GEM_HOME}" >| "${cache_tmp}" &&
+          command mv -f "${cache_tmp}" "${gem_cache}"
+      } || command rm -f "${cache_tmp}"
+    fi
+  fi
+  export GEM_HOME
+
+  # Bundler appends the engine and ABI version to its base path.
+  if [ -z "${BUNDLE_PATH}${BUNDLE_PATH__SYSTEM}" ] &&
+     [ "${GEM_HOME%/*/*}" != "${HOME}/.local/share/gem" ]; then
+    export BUNDLE_PATH="${GEM_HOME%/*/*}"
+  fi
+}
+
 # Detect LLM coding agents
 if [ -n "${CODEX_CI}${CODEX_THREAD_ID}${CODEX_TUI_SESSION_LOG_PATH}" ] ||
    [ -n "${CLAUDECODE}${CLAUDE_CODE_ENTRYPOINT}${CLAUDE_CODE_SESSION_ID}" ]; then

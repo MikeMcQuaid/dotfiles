@@ -1,8 +1,9 @@
 # load shared shell configuration
 [ -n "$SHPROFILE_LOADED" ] || source ~/.shprofile
 
-# Setup Homebrew
+# Setup Homebrew and RubyGems
 setup_homebrew
+setup_user_gems
 
 # Add Homebrew completions to FPATH
 if [ -n "$HOMEBREW_PREFIX" ]; then

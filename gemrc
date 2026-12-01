@@ -1,1 +1,2 @@
 gem: --user-install
+:global_gem_cache: true

@@ -5,8 +5,9 @@ source ~/.shprofile
 [ "$0" = "-bash" ] && export LOGIN_BASH=1
 [[ "$-" == *i* ]] && export INTERACTIVE_BASH=1
 
-# Setup Homebrew
+# Setup Homebrew and RubyGems
 setup_homebrew
+setup_user_gems
 
 # run bashrc if this is a login, interactive shell
 if [ -n "$LOGIN_BASH" ] && [ -n "$INTERACTIVE_BASH" ]; then
