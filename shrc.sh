@@ -291,7 +291,6 @@ if [[ -n "${SANDVAULT}" ]]; then
   export EDITOR="vim"
 elif quiet_which sanductor; then
   export EDITOR="sanductor"
-  alias zed="echo you made sanductor, use that!"
 elif quiet_which zed; then
   export EDITOR="zed"
 elif quiet_which code; then

@@ -33,7 +33,7 @@
 	<key>reviewEffort.codex</key>
 	<string>medium</string>
 	<key>reviewModel.claude</key>
-	<string>fable</string>
+	<string>claude-fable-5-2</string>
 	<key>reviewModel.codex</key>
 	<string>gpt-6.1-sol</string>
 	<key>sendFinishedToPhone</key>
