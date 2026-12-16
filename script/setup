@@ -225,7 +225,10 @@ link_if_needed() {
   fi
 }
 
-link_if_needed "${HOME}/.homebrew/trust.json" "${DOTFILESDIR}/homebrew/trust.json"
+BREW_CONFIG_DIR="${HOME}/.homebrew"
+[[ -n "${XDG_CONFIG_HOME}" ]] && BREW_CONFIG_DIR="${XDG_CONFIG_HOME}/homebrew"
+link_if_needed "${BREW_CONFIG_DIR}/brew.env" "${DOTFILESDIR}/homebrew/brew.env"
+link_if_needed "${BREW_CONFIG_DIR}/trust.json" "${DOTFILESDIR}/homebrew/trust.json"
 link_if_needed "${HOME}/.config/opencode/opencode.json" "${DOTFILESDIR}/opencode.json"
 if [[ -n "${MACOS}" ]]; then
   link_if_needed "${HOME}/.sanductor/settings.plist" "${DOTFILESDIR}/sanductor-settings.plist"
@@ -302,6 +305,7 @@ if command -v "brew" >/dev/null; then
     [[ -d "${SANDVAULT_GUEST_HOME}/.config/opencode" ]] || mkdir -p "${SANDVAULT_GUEST_HOME}/.config/opencode"
     sync_if_changed "${DOTFILESDIR}/opencode.json" "${SANDVAULT_GUEST_HOME}/.config/opencode/opencode.jsonc"
     [[ -d "${SANDVAULT_GUEST_HOME}/.homebrew" ]] || mkdir -p "${SANDVAULT_GUEST_HOME}/.homebrew"
+    sync_if_changed "${DOTFILESDIR}/homebrew/brew.env" "${SANDVAULT_GUEST_HOME}/.homebrew/brew.env"
     sync_if_changed "${DOTFILESDIR}/homebrew/trust.json" "${SANDVAULT_GUEST_HOME}/.homebrew/trust.json"
 
     for DOTDIR in bundle claude codex; do

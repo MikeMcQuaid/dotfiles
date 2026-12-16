@@ -92,14 +92,6 @@ alias desk_sit="upsy-desky down"
 
 # Command-specific stuff
 if quiet_which brew; then
-  export HOMEBREW_DEVELOPER=1
-  export HOMEBREW_BUNDLE_CHECK=1
-  export HOMEBREW_NO_ENV_HINTS=1
-  export HOMEBREW_CLEANUP_MAX_AGE_DAYS=30
-  export HOMEBREW_UPGRADE_GREEDY_CASKS="claude-code codex"
-  export HOMEBREW_BUNDLE_BREW_SKIP="seaweedfs awscli mailpit"
-  export HOMEBREW_BUNDLE_CASK_SKIP=""
-
   if [[ -n "${SANDVAULT}" ]]; then
     export HOMEBREW_AVOID_NESTED_SANDBOXING=1
   fi
