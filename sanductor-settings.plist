@@ -7,7 +7,7 @@
 	<key>agentKind</key>
 	<string>codex</string>
 	<key>agentModel</key>
-	<string>gpt-6.2-astra</string>
+	<string>gpt-6.3-astra</string>
 	<key>codeFontName</key>
 	<string>SFMono-Regular</string>
 	<key>codeFontSize</key>
@@ -31,11 +31,11 @@
 	<key>reviewEffort.claude</key>
 	<string>high</string>
 	<key>reviewEffort.codex</key>
-	<string>medium</string>
+	<string>high</string>
 	<key>reviewModel.claude</key>
-	<string>claude-fable-5-2</string>
+	<string>opus</string>
 	<key>reviewModel.codex</key>
-	<string>gpt-6.1-sol</string>
+	<string>gpt-6.2-sol</string>
 	<key>sendFinishedToPhone</key>
 	<true/>
 	<key>sendNeedsInputToPhone</key>
