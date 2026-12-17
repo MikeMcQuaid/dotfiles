@@ -239,9 +239,12 @@ dotdir_files() {
   find "${1}" -type f ! -path "bundle/cache/*" | sort
 }
 
-merge_codex_statusline_config() {
+merge_codex_config() {
   command -v "ruby" &>/dev/null || return 0
-  "${DOTFILESDIR}/bin/toml-merge" "${1}/.codex/config.toml" "${DOTFILESDIR}/codex/statusline.config.toml"
+  local config
+  for config in "${DOTFILESDIR}"/codex/*.config.toml; do
+    "${DOTFILESDIR}/bin/toml-merge" "${1}/.codex/config.toml" "${config}"
+  done
 }
 
 chown_sandvault_if_needed() {
@@ -268,7 +271,10 @@ for DOTDIR in claude codex; do
   done
 done
 
-merge_codex_statusline_config "${HOME}"
+if [[ ! -e "${HOME}/.codex/config.toml" ]]; then
+  install -m 600 "${DOTFILESDIR}/codex/defaults.config.toml" "${HOME}/.codex/config.toml"
+fi
+merge_codex_config "${HOME}"
 
 # Helper function to copy a file only when its contents change
 sync_if_changed() {
@@ -324,7 +330,7 @@ if command -v "brew" >/dev/null; then
       rm -v "${SANDVAULT_GUEST_HOME}/.codex/config.toml"
     fi
 
-    merge_codex_statusline_config "${SANDVAULT_GUEST_HOME}"
+    merge_codex_config "${SANDVAULT_GUEST_HOME}"
 
     if [[ -d "${SANDVAULT_HOME}" ]]; then
       "${DOTFILESDIR}/script/setup-sanductor" \

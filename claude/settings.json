@@ -4,6 +4,7 @@
     "pr": "",
     "sessionUrl": false
   },
+  "autoMemoryEnabled": false,
   "env": {
     "DISABLE_AUTOUPDATER": "1"
   },

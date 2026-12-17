@@ -1,58 +1,51 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Merge simple TOML table keys from a source file into an existing target file.
+# Merge simple top-level and table keys into an existing TOML file.
 
 abort "Usage: toml-merge FILE SOURCE" if ARGV.length != 2
 
-TABLE_PATTERN = /\A\s*\[([A-Za-z0-9_.-]+)\]\s*(?:#.*)?\z/
+TABLE_PATTERN = /\A\s*\[(.+?)\]\s*(?:#.*)?\z/
 KEY_VALUE_PATTERN = /\A\s*([A-Za-z0-9_-]+)\s*=\s*(.*?)\s*\z/
 
 target = ARGV.fetch(0)
 exit unless File.exist?(target)
 
+tables = Hash.new { |hash, name| hash[name] = {} }
 table = nil
-entries = {}
-
-File.readlines(ARGV.fetch(1)).each do |line|
+File.foreach(ARGV.fetch(1)) do |line|
   if (name = line[TABLE_PATTERN, 1])
-    break if table
-
     table = name
-    next
+  elsif (match = line.match(KEY_VALUE_PATTERN))
+    tables[table][match[1]] = match[2]
   end
-
-  key, value = line.match(KEY_VALUE_PATTERN)&.captures
-  entries[key] = value if table && key
 end
 
 original = File.binread(target)
 lines = original.lines
+lines.last << "\n" if lines.any? && !original.end_with?("\n")
 
-if (range_start = lines.index { |line| line[TABLE_PATTERN, 1] == table })
-  range_start += 1
-  range_end = lines[range_start..].index { |line| line[TABLE_PATTERN, 1] }
-  range_end = range_end ? range_start + range_end : lines.length
-else
-  if lines.any?
-    lines[-1] = "#{lines[-1]}\n" unless lines[-1].end_with?("\n")
-    lines << "\n" unless lines[-1].strip.empty?
-  end
-  lines << "[#{table}]\n"
-end
-
-if range_start
-  remaining = entries.dup
-  range_start.upto(range_end - 1) do |index|
-    key, = lines.fetch(index).match(KEY_VALUE_PATTERN)&.captures
-    next if !key || !remaining.key?(key)
-
-    lines[index] = "#{key} = #{remaining.delete(key)}\n"
+tables.each do |name, entries|
+  if name.nil?
+    start = 0
+  elsif (header = lines.index { |line| line[TABLE_PATTERN, 1] == name })
+    start = header + 1
+  else
+    lines << "\n" if lines.any? && !lines.last.strip.empty?
+    lines << "[#{name}]\n"
+    start = lines.length
   end
 
-  entries = remaining
+  start.upto(lines.length - 1) do |index|
+    line = lines.fetch(index)
+    break if line.match?(TABLE_PATTERN)
+
+    key = line[KEY_VALUE_PATTERN, 1]
+    lines[index] = "#{key} = #{entries.delete(key)}\n" if entries.key?(key)
+  end
+
+  lines.insert(start, *entries.map { |key, value| "#{key} = #{value}\n" })
 end
 
-lines.insert(range_end || lines.length, *entries.map { |key, value| "#{key} = #{value}\n" })
 updated = lines.join
 File.binwrite(target, updated) if updated != original
