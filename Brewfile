@@ -8,8 +8,6 @@ brew "shellcheck"
 brew "actionlint"
 # Clone of cat(1) with syntax highlighting and Git integration
 brew "bat"
-# General-purpose data compression with high compression ratio
-brew "xz"
 # Disk Usage/Free Utility - a better 'df' alternative
 brew "duf"
 # More intuitive version of du in rust
@@ -18,6 +16,8 @@ brew "dust"
 brew "eza"
 # Simple, fast and user-friendly alternative to find
 brew "fd"
+# General-purpose data compression with high compression ratio
+brew "xz"
 # Play, record, convert, and stream select audio and video codecs
 brew "ffmpeg"
 # Toolkit for image loading and pixel buffer manipulation
@@ -54,14 +54,10 @@ brew "node"
 brew "markdownlint-cli"
 # Mac App Store command-line interface
 brew "mas"
-# Remote terminal application
-brew "mosh"
 # Open source relational database management system
 brew "mysql@8.4", restart_service: :changed
 # HTTP(S) server and reverse proxy, and IMAP/POP3 proxy server
 brew "nginx"
-# Open-source, cross-platform JavaScript runtime environment
-brew "node@24"
 # Framework for layout and rendering of i18n text
 brew "pango"
 # Identify unused code in Swift projects
@@ -102,8 +98,6 @@ brew "whisper.cpp"
 brew "xcodegen"
 # Linter for YAML files
 brew "yamllint"
-# Feature-rich command-line audio/video downloader
-brew "yt-dlp"
 # Find security issues in GitHub Actions setups
 brew "zizmor"
 # Fish-like fast/unobtrusive autosuggestions for zsh
@@ -124,10 +118,13 @@ cask "codex"
 cask "elgato-camera-hub"
 # Control your Elgato key lights
 cask "elgato-control-center"
+# Monospaced San Francisco typeface for code and terminals
 cask "font-sf-mono"
+# Humanist sans serif typeface with variable weight
 cask "font-signika"
+# Display typeface by Neapolitan
 cask "font-skranji"
-# GIT client
+# Git client
 cask "fork"
 # GIF recording and sharing
 cask "gifox"
@@ -149,6 +146,10 @@ cask "quitter"
 cask "rectangle"
 # Video game digital distribution service
 cask "steam"
+# Command-line interface for Unity
+cask "unity-cli"
+# Management tool for Unity
+cask "unity-hub"
 # Multiplayer code editor
 cask "zed"
 # Video communication and virtual meeting platform
@@ -165,5 +166,6 @@ mas "Pixelmator Pro", id: 1289583905
 mas "Reeder", id: 1529448980
 mas "Refined GitHub", id: 1519867270
 mas "Slack", id: 803453959
+mas "TestFlight", id: 899247664
 mas "TouchDraw2", id: 1580322028
 mas "Xcode", id: 497799835
