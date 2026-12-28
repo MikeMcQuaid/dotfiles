@@ -218,6 +218,7 @@ export CLICOLOR=1
 # OS-specific configuration
 if [[ -n "${MACOS}" ]]; then
   export GREP_OPTIONS="--color=auto"
+  export SV_NO_SV2_NOTICE=1
   export VAGRANT_DEFAULT_PROVIDER="vmware_fusion"
 
   add_to_path_end "/Applications/Sanductor.app/Contents/Resources/bin"
