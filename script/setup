@@ -259,7 +259,14 @@ if command -v "brew" >/dev/null; then
     done
     sync_if_changed "${DOTFILESDIR}/gitconfig.local.sandvault" "${SANDVAULT_GUEST_HOME}/.gitconfig.local"
     for i in git gh; do
-      sync_if_changed "${DOTFILESDIR}/bin/sandvault-${i}" "${SANDVAULT_GUEST_HOME}/bin/${i}"
+      SHARED_SHIM="${SANDVAULT_GUEST_HOME}/bin/${i}"
+      sync_if_changed "${DOTFILESDIR}/bin/sandvault-${i}" "${SHARED_SHIM}"
+
+      # Sanductor connects over SSH without running Sandvault's home sync.
+      if [[ -d "${SANDVAULT_HOME}/bin" && -f "${SHARED_SHIM}" ]] &&
+         ! cmp -s "${SHARED_SHIM}" "${SANDVAULT_HOME}/bin/${i}"; then
+        sudo -u "${SANDVAULT_USER}" /usr/bin/install -p -m 755 "${SHARED_SHIM}" "${SANDVAULT_HOME}/bin/${i}"
+      fi
     done
     sync_if_changed "${DOTFILESDIR}/opencode.json" "${SANDVAULT_GUEST_HOME}/.config/opencode/opencode.jsonc"
     sync_if_changed "${DOTFILESDIR}/homebrew/brew.env" "${SANDVAULT_GUEST_HOME}/.homebrew/brew.env"
