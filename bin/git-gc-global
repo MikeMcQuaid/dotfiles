@@ -4,15 +4,13 @@ set -e
 
 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/refuse-coding-agent" "${0##*/}"
 
-CURRENT=$PWD
-# `find -print0` with `IFS= read -r -d ''` keeps spaced paths safe here.
-
 echorun() {
   echo + "$@"
   "$@"
 }
 
-find -L "$CURRENT" -name .git -print0 | while IFS= read -r -d '' SCM; do
+# `find -print0` with `IFS= read -r -d ''` keeps spaced paths safe here.
+find -L "$PWD" -name .git -prune -print0 | while IFS= read -r -d '' SCM; do
   DIRECTORY="${SCM%/*}"
   cd "$DIRECTORY" || continue
   echo "== Garbage collecting ${DIRECTORY##*/}"

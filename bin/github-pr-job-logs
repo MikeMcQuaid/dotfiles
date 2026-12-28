@@ -14,10 +14,6 @@ require_command() {
   }
 }
 
-sanitize_filename() {
-  echo "$1" | sed -E 's/[^A-Za-z0-9._-]+/-/g; s/^-+//; s/-+$//'
-}
-
 JOB_NAME_PREFIX=""
 
 while [ $# -gt 0 ]; do
@@ -49,14 +45,15 @@ done
 require_command gh
 require_command jq
 
-PR_PARTS="$(echo "$1" | sed -En 's#^https://github\.com/([^/]+)/([^/]+)/pull/([0-9]+)(/.*)?(\?.*)?$#\1 \2 \3#p')"
-[ -n "${PR_PARTS}" ] || {
+PR_URL_PATTERN='^https://github\.com/([^/]+)/([^/]+)/pull/([0-9]+)(/.*)?(\?.*)?$'
+if [[ ! "$1" =~ ${PR_URL_PATTERN} ]]; then
   echo "Error: expected a GitHub pull request URL, got: $1" >&2
   exit 1
-}
+fi
 
-read -r OWNER REPO PR_NUMBER <<<"${PR_PARTS}"
-REPO_SLUG="${OWNER}/${REPO}"
+REPO="${BASH_REMATCH[2]}"
+PR_NUMBER="${BASH_REMATCH[3]}"
+REPO_SLUG="${BASH_REMATCH[1]}/${REPO}"
 OUTPUT_DIRECTORY="${2:-${REPO}-pr-${PR_NUMBER}-job-logs}"
 LOG_DIRECTORY="${OUTPUT_DIRECTORY}/logs"
 PR_JSON_PATH="${OUTPUT_DIRECTORY}/pr.json"
@@ -86,11 +83,7 @@ jq '
         status,
         workflowName,
         jobId: (
-          if (.detailsUrl | test("/actions/runs/[0-9]+/job/[0-9]+$")) then
-            (.detailsUrl | capture("/job/(?<job_id>[0-9]+)$").job_id)
-          else
-            null
-          end
+          (.detailsUrl // "" | capture("/actions/runs/[0-9]+/job/(?<id>[0-9]+)$").id) // null
         )
       }
   ]
@@ -120,16 +113,14 @@ JOB_COUNT="$(jq 'length' "${MATCHING_JOBS_JSON_PATH}")"
   exit 1
 }
 
-if [ -n "${JOB_NAME_PREFIX}" ]; then
-  echo "==> Writing ${JOB_COUNT} filtered job logs into ${OUTPUT_DIRECTORY}"
-else
-  echo "==> Writing ${JOB_COUNT} job logs into ${OUTPUT_DIRECTORY}"
-fi
+echo "==> Writing ${JOB_COUNT} ${JOB_NAME_PREFIX:+filtered }job logs into ${OUTPUT_DIRECTORY}"
 {
-  echo "PR URL: $(jq -r '.url' "${PR_JSON_PATH}")"
-  echo "PR Title: $(jq -r '.title' "${PR_JSON_PATH}")"
-  echo "Head Branch: $(jq -r '.headRefName' "${PR_JSON_PATH}")"
-  echo "Head SHA: $(jq -r '.headRefOid' "${PR_JSON_PATH}")"
+  jq -r '
+    "PR URL: \(.url)",
+    "PR Title: \(.title)",
+    "Head Branch: \(.headRefName)",
+    "Head SHA: \(.headRefOid)"
+  ' "${PR_JSON_PATH}"
   echo "Repository: ${REPO_SLUG}"
   echo "Log Directory: ${LOG_DIRECTORY}"
   echo "Job Count: ${JOB_COUNT}"
@@ -140,19 +131,20 @@ fi
 
 export LOG_DIRECTORY REPO_SLUG SUMMARY_PATH
 
-jq -rj '
+jq -j '
+  def slug: gsub("[^A-Za-z0-9._-]+"; "-") | gsub("^-+|-+$"; "");
   to_entries[]
-  | (.key + 1 | tostring), "\u0000",
-    .value.jobId, "\u0000",
-    (.value.workflowName // "workflow"), "\u0000",
-    (.value.name // "job"), "\u0000",
-    (.value.status // "UNKNOWN"), "\u0000",
-    (.value.conclusion // "UNKNOWN"), "\u0000"
-' "${MATCHING_JOBS_JSON_PATH}" | xargs -0 -n 6 /bin/bash -c '
+  | .value as $job
+  | ($job.workflowName // "workflow") as $workflow
+  | ($job.name // "job") as $name
+  | [.key + 1, $job.jobId, $workflow, $name, $job.status // "UNKNOWN", $job.conclusion // "UNKNOWN",
+     "\($workflow | slug)--\($name | slug)"]
+  | .[] | ., "\u0000"
+' "${MATCHING_JOBS_JSON_PATH}" | xargs -0 -n 7 /bin/bash -c '
   [ -n "${1:-}" ] || exit 0
-  LOG_PATH="${LOG_DIRECTORY}/$(printf "%03d" "$1")-$(echo "$3" | sed -E "s/[^A-Za-z0-9._-]+/-/g; s/^-+//; s/-+$//")--$(echo "$4" | sed -E "s/[^A-Za-z0-9._-]+/-/g; s/^-+//; s/-+$//").log"
+  printf -v LOG_FILE_NAME "%03d-%s.log" "$1" "$7"
+  LOG_PATH="${LOG_DIRECTORY}/${LOG_FILE_NAME}"
   ERROR_PATH="${LOG_PATH}.stderr"
-  LOG_FILE_NAME="$(basename "${LOG_PATH}")"
   echo "==> Downloading $3 / $4"
   if gh api --hostname github.com "repos/${REPO_SLUG}/actions/jobs/$2/logs" >"${LOG_PATH}" 2>"${ERROR_PATH}"; then
     printf "[ok] %s | %s | %s | %s | %s\n" "$2" "$5" "$6" "$3" "${LOG_FILE_NAME}" >>"${SUMMARY_PATH}"

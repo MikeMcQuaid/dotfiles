@@ -1,6 +1,10 @@
 #!/bin/bash
 # shellcheck disable=SC2155
 
+# Save more history
+export HISTSIZE="100000"
+export SAVEHIST="100000"
+
 # Colourful manpages
 export LESS_TERMCAP_mb=$'\E[01;31m'
 export LESS_TERMCAP_md=$'\E[01;31m'
@@ -22,19 +26,17 @@ field() {
 
 # Remove from anywhere in PATH
 remove_from_path() {
-  [[ -d "$1" ]] || return
-  PATHSUB=":${PATH}:"
-  PATHSUB=${PATHSUB//:$1:/:}
-  PATHSUB=${PATHSUB#:}
-  PATHSUB=${PATHSUB%:}
-  export PATH="${PATHSUB}"
+  local path_entries=":${PATH}:"
+  [[ "$path_entries" == *:"$1":* ]] || return 0
+  path_entries=${path_entries//:"$1":/:}
+  path_entries=${path_entries#:}
+  export PATH="${path_entries%:}"
 }
 
 # Add to the start of PATH if it exists
 add_to_path_start() {
   [[ -d "$1" ]] || return
-  remove_from_path "$1"
-  export PATH="$1:${PATH}"
+  force_add_to_path_start "$1"
 }
 
 # Add to the end of PATH if it exists
@@ -169,12 +171,26 @@ if quiet_which ollama; then
   export OLLAMA_FLASH_ATTENTION=1
   export OLLAMA_KV_CACHE_TYPE=q8_0
 
+  ollama-create-coding-model() {
+    local modelfile ollama_status
+    ollama show "$1" &>/dev/null && return
+
+    modelfile="$(mktemp "${TMPDIR:-/tmp}/$1.XXXXXX")" || return
+    printf '%s\n' \
+      "FROM $2" \
+      "PARAMETER num_ctx $3" \
+      "PARAMETER temperature 0.1" \
+      "PARAMETER top_p 0.9" > "${modelfile}"
+
+    ollama create "$1" -f "${modelfile}"
+    ollama_status=$?
+    command rm -f "${modelfile}"
+    return "${ollama_status}"
+  }
+
   # Pull the two local coding base models and create context-capped variants
   # once.
   ollama-pull-coding-models() {
-    local modelfile
-    local ollama_status
-
     if ! ollama list &>/dev/null; then
       echo "ollama server is not running. Run 'brew services start ollama' or 'ollama serve'." >&2
       return 1
@@ -183,33 +199,8 @@ if quiet_which ollama; then
     ollama pull "${OLLAMA_CODING_FAST_BASE_MODEL}"
     ollama pull "${OLLAMA_CODING_SMART_BASE_MODEL}"
 
-    if ! ollama show "${OLLAMA_CODING_FAST_MODEL}" &>/dev/null; then
-      modelfile="$(mktemp "${TMPDIR:-/tmp}/qwen3-coder-30b-64k.XXXXXX")"
-      printf '%s\n' \
-        "FROM ${OLLAMA_CODING_FAST_BASE_MODEL}" \
-        "PARAMETER num_ctx 65536" \
-        "PARAMETER temperature 0.1" \
-        "PARAMETER top_p 0.9" > "${modelfile}"
-
-      ollama create "${OLLAMA_CODING_FAST_MODEL}" -f "${modelfile}"
-      ollama_status=$?
-      rm -f "${modelfile}"
-      [[ "${ollama_status}" -eq 0 ]] || return "${ollama_status}"
-    fi
-
-    ollama show "${OLLAMA_CODING_SMART_MODEL}" &>/dev/null && return
-
-    modelfile="$(mktemp "${TMPDIR:-/tmp}/qwen3-coder-next-32k.XXXXXX")"
-    printf '%s\n' \
-      "FROM ${OLLAMA_CODING_SMART_BASE_MODEL}" \
-      "PARAMETER num_ctx 32768" \
-      "PARAMETER temperature 0.1" \
-      "PARAMETER top_p 0.9" > "${modelfile}"
-
-    ollama create "${OLLAMA_CODING_SMART_MODEL}" -f "${modelfile}"
-    ollama_status=$?
-    rm -f "${modelfile}"
-    return "${ollama_status}"
+    ollama-create-coding-model "${OLLAMA_CODING_FAST_MODEL}" "${OLLAMA_CODING_FAST_BASE_MODEL}" 65536 || return
+    ollama-create-coding-model "${OLLAMA_CODING_SMART_MODEL}" "${OLLAMA_CODING_SMART_BASE_MODEL}" 32768
   }
 fi
 
@@ -239,20 +230,12 @@ if [[ -n "${MACOS}" ]]; then
     sudo lsof -nP -i4TCP:"$1"
   }
 
-  # make no-argument find Just Work.
+  # Default to the current directory for find expressions such as -name.
   find() {
-    local arg
-    local path_arg
-    local dot_arg
-
-    for arg; do
-      [[ ${arg} =~ "^-" ]] && break
-      path_arg="${arg}"
-    done
-
-    [[ -z "${path_arg}" ]] && dot_arg="."
-
-    command find ${dot_arg} "$@"
+    if [[ $# -eq 0 || $1 == -??* ]]; then
+      set -- . "$@"
+    fi
+    command find "$@"
   }
 elif [[ -n "${LINUX}" ]]; then
   quiet_which keychain && eval "$(keychain -q --eval --agents ssh id_rsa)"
@@ -262,8 +245,10 @@ elif [[ -n "${LINUX}" ]]; then
 
   add_to_path_end "/data/github/shell/bin"
   add_to_path_start "/workspaces/github/bin"
-  [[ -n "${WSL}" ]] && add_to_path_end "/mnt/c/Users/${USER}/AppData/Local/Microsoft/WindowsApps"
-  [[ -n "${WSL}" ]] && alias winget="winget.exe"
+  if [[ -n "${WSL}" ]]; then
+    add_to_path_end "/mnt/c/Users/${USER}/AppData/Local/Microsoft/WindowsApps"
+    alias winget="winget.exe"
+  fi
 
   alias su="/bin/su -"
   alias open="xdg-open"
@@ -274,9 +259,7 @@ elif [[ -n "${WINDOWS}" ]]; then
   }
 fi
 
-if quiet_which code; then
-  alias vscode="$(which code)"
-fi
+quiet_which code && alias vscode=code
 
 # Set up editor
 if [[ -n "${SANDVAULT}" ]]; then
@@ -291,7 +274,6 @@ fi
 
 if [[ "${EDITOR}" = "zed" || "${EDITOR}" = "sanductor" || "${EDITOR}" = "code" ]]; then
   export GIT_EDITOR="${EDITOR} -w"
-  export SVN_EDITOR="${GIT_EDITOR}"
 
   # Edit Rails credentials in VSCode
   rails-credentials-edit-production() {
@@ -303,8 +285,8 @@ if [[ "${EDITOR}" = "zed" || "${EDITOR}" = "sanductor" || "${EDITOR}" = "code" ]
 else
   export EDITOR="${EDITOR:-vim}"
   export GIT_EDITOR="${EDITOR}"
-  export SVN_EDITOR="${GIT_EDITOR}"
 fi
+export SVN_EDITOR="${GIT_EDITOR}"
 
 # Administrate worktree configuration.
 SV_REPOS="/Users/Shared/sv-mike/repositories"
@@ -366,7 +348,7 @@ github-packages-curl() {
 }
 
 github-standup() {
-  org="$1"
+  local org="$1"
   [[ -z "$org" ]] && echo "Need to specify GitHub organisation!" >&2 && return
 
   gh search prs \

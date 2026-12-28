@@ -75,15 +75,21 @@ check_git_removal() {
   fi
 }
 
+link_if_needed() {
+  [[ -e "${2}" && ! "${1}" -ef "${2}" ]] || return 0
+  [[ -d "${1%/*}" ]] || mkdir -p "${1%/*}"
+  if [[ -L "${1}" ]]; then
+    ln -sfn "${2}" "${1}"
+  else
+    ln -svf "${2}" "${1}"
+  fi
+}
+
 for DOTFILE in *; do
+  [[ -e "${DOTFILE}" ]] || continue
   HOMEFILE="${HOME}/.${DOTFILE}"
   HOMEFILES=()
-  if [[ -d "${DOTFILE}" ]]; then
-    DOTFILE="${DOTFILE}/"
-    IS_DIR=1
-  else
-    IS_DIR=
-  fi
+  [[ -d "${DOTFILE}" ]] && DOTFILE="${DOTFILE}/"
   DIRFILE="${DOTFILESDIR}/${DOTFILE}"
 
   # Don't mess with Codespaces' default SSH setup.
@@ -118,83 +124,48 @@ for DOTFILE in *; do
       [[ -z "${MACOS}" ]] && continue
       HOMEFILE="${HOME}/.crontab"
       ;;
-    *vscode-settings*)
+    vscode-settings.json)
       for VSCODE in "${VSCODES[@]}"; do
         HOMEFILES+=("${VSCODE}/settings.json")
-        [[ -d "${VSCODE}" ]] || mkdir -p "${VSCODE}"
       done
       ;;
-    *cursor-settings*)
+    cursor-settings.json|cursor-keybindings.json)
       for CURSOR in "${CURSORS[@]}"; do
-        HOMEFILES+=("${CURSOR}/settings.json")
-        [[ -d "${CURSOR}" ]] || mkdir -p "${CURSOR}"
+        HOMEFILES+=("${CURSOR}/${DOTFILE#cursor-}")
       done
       ;;
-    *cursor-keybindings*)
-      for CURSOR in "${CURSORS[@]}"; do
-        HOMEFILES+=("${CURSOR}/keybindings.json")
-        [[ -d "${CURSOR}" ]] || mkdir -p "${CURSOR}"
-      done
-      ;;
-    *zed-settings*)
+    zed-settings.json)
       for ZED in "${ZEDS[@]}"; do
         HOMEFILES+=("${ZED}/settings.json")
-        [[ -d "${ZED}" ]] || mkdir -p "${ZED}"
       done
       ;;
-  esac
-
-  if [[ "${DOTFILE}" = *.sh ]]; then
-    HOMEFILE="${HOME}/.${DOTFILE%.sh}"
-  fi
-
-  case "${DOTFILE}" in
-    *rubocop-work.yml)
-      HOMEWORK="${HOME}/Work"
-      [[ -d "${HOMEWORK}" ]] || continue
-      HOMEFILE="${HOMEWORK}/.rubocop.yml"
+    *.sh)
+      HOMEFILE="${HOME}/.${DOTFILE%.sh}"
       ;;
-    *rubocop-oss.yml)
-      HOMEOSS="${HOME}/OSS"
-      [[ -d "${HOMEOSS}" ]] || continue
-      HOMEFILE="${HOMEOSS}/.rubocop.yml"
+    rubocop-work.yml)
+      [[ -d "${HOME}/Work" ]] || continue
+      HOMEFILE="${HOME}/Work/.rubocop.yml"
+      ;;
+    rubocop-oss.yml)
+      HOMEFILE="${HOME}/OSS/.rubocop.yml"
       ;;
   esac
 
   [[ "${#HOMEFILES[@]}" -gt 0 ]] || HOMEFILES=("${HOMEFILE}")
 
   for HOMEFILE in "${HOMEFILES[@]}"; do
-    LINKFILE="${DIRFILE}"
-
-    if [[ -e "${HOMEFILE}/.git" && ! -L "${HOMEFILE}" &&
-          ! "${HOMEFILE}" -ef "${DIRFILE}" ]]; then
-      check_git_removal "${HOMEFILE}"
+    if [[ -d "${HOMEFILE}" && ! -L "${HOMEFILE}" && ! "${HOMEFILE}" -ef "${DIRFILE}" ]]; then
+      [[ -e "${HOMEFILE}/.git" ]] && check_git_removal "${HOMEFILE}"
+      rm -rfv "${HOMEFILE}"
     fi
 
-    if [[ -z "${IS_DIR}" ]]; then
-      if [[ -n "${WSL}" && "${HOMEFILE}" = /mnt/* ]]; then
-        cmp -s "${HOMEFILE}" "${DIRFILE}" && continue
-        rm -rf "${HOMEFILE}" 2>/dev/null || true
-        cp -fv "${DIRFILE}" "${HOMEFILE}"
-        continue
-      fi
-      [[ "${HOMEFILE}" -ef "${DIRFILE}" ]] && continue
-      if [[ -L "${HOMEFILE}" ]]; then
-        ln -sf "${LINKFILE}" "${HOMEFILE}"
-      elif [[ -d "${HOMEFILE}" ]]; then
-        rm -rfv "${HOMEFILE}"
-        ln -sv "${LINKFILE}" "${HOMEFILE}"
-      else
-        ln -svf "${LINKFILE}" "${HOMEFILE}"
-      fi
-    elif [[ "${HOMEFILE}" -ef "${DIRFILE}" ]]; then
-      continue
-    elif [[ -L "${HOMEFILE}" ]]; then
-      rm -r "${HOMEFILE}"
-      ln -s "${LINKFILE}" "${HOMEFILE}"
+    if [[ -n "${WSL}" && "${HOMEFILE}" = /mnt/* && "${DOTFILE}" != */ ]]; then
+      [[ -d "${HOMEFILE%/*}" ]] || mkdir -p "${HOMEFILE%/*}"
+      cmp -s "${HOMEFILE}" "${DIRFILE}" && continue
+      rm -f "${HOMEFILE}"
+      cp -fv "${DIRFILE}" "${HOMEFILE}"
     else
-      rm -rfv "${HOMEFILE}"
-      ln -sv "${LINKFILE}" "${HOMEFILE}"
+      link_if_needed "${HOMEFILE}" "${DIRFILE}"
     fi
   done
 done
@@ -213,18 +184,6 @@ if ! [[ "${HOMEDOTFILES}" -ef "${DOTFILESDIR}" ]]; then
   ln -sf "${DOTFILESDIR}" "${HOMEDOTFILES}"
 fi
 
-link_if_needed() {
-  [[ -e "${2}" ]] || return 0
-  [[ -d "${1%/*}" ]] || mkdir -p "${1%/*}"
-  if [[ "${1}" -ef "${2}" ]]; then
-    return
-  elif [[ -L "${1}" ]]; then
-    ln -sf "${2}" "${1}"
-  else
-    ln -svf "${2}" "${1}"
-  fi
-}
-
 BREW_CONFIG_DIR="${HOME}/.homebrew"
 [[ -n "${XDG_CONFIG_HOME}" ]] && BREW_CONFIG_DIR="${XDG_CONFIG_HOME}/homebrew"
 link_if_needed "${BREW_CONFIG_DIR}/brew.env" "${DOTFILESDIR}/homebrew/brew.env"
@@ -235,16 +194,9 @@ if [[ -n "${MACOS}" ]]; then
   crontab "${DOTFILESDIR}/crontab.macos"
 fi
 
-dotdir_files() {
-  find "${1}" -type f ! -path "bundle/cache/*" | sort
-}
-
 merge_codex_config() {
-  command -v "ruby" &>/dev/null || return 0
-  local config
-  for config in "${DOTFILESDIR}"/codex/*.config.toml; do
-    "${DOTFILESDIR}/bin/toml-merge" "${1}/.codex/config.toml" "${config}"
-  done
+  command -v ruby >/dev/null || return 0
+  "${DOTFILESDIR}/bin/toml-merge" "${1}/.codex/config.toml" "${DOTFILESDIR}"/codex/*.config.toml
 }
 
 chown_sandvault_if_needed() {
@@ -259,17 +211,18 @@ for HOMEFILE in "${HOME}/.claude/CLAUDE.md" "${HOME}/.codex/AGENTS.md"; do
   link_if_needed "${HOMEFILE}" "${AGENTS_GLOBAL}"
 done
 
-for DOTDIR in claude codex; do
-  for DOTFILE in $(dotdir_files "${DOTDIR}"); do
-    if [[ "${DOTFILE}" = "codex/hooks.json" ]]; then
-      if [[ -L "${HOME}/.${DOTFILE}" && "$(readlink "${HOME}/.${DOTFILE}")" = "${DOTFILESDIR}/${DOTFILE}" ]]; then
-        rm -v "${HOME}/.${DOTFILE}"
-      fi
-      continue
+DOTDIR_FILES=()
+while read -r DOTFILE; do
+  DOTDIR_FILES+=("${DOTFILE}")
+  [[ "${DOTFILE}" = bundle/* ]] && continue
+  if [[ "${DOTFILE}" = "codex/hooks.json" ]]; then
+    if [[ -L "${HOME}/.${DOTFILE}" && "$(readlink "${HOME}/.${DOTFILE}")" = "${DOTFILESDIR}/${DOTFILE}" ]]; then
+      rm -v "${HOME}/.${DOTFILE}"
     fi
-    link_if_needed "${HOME}/.${DOTFILE}" "${DOTFILESDIR}/${DOTFILE}"
-  done
-done
+    continue
+  fi
+  link_if_needed "${HOME}/.${DOTFILE}" "${DOTFILESDIR}/${DOTFILE}"
+done < <(find bundle claude codex -path bundle/cache -prune -o -type f -print | sort)
 
 if [[ ! -e "${HOME}/.codex/config.toml" ]]; then
   install -m 600 "${DOTFILESDIR}/codex/defaults.config.toml" "${HOME}/.codex/config.toml"
@@ -280,6 +233,7 @@ merge_codex_config "${HOME}"
 sync_if_changed() {
   [[ -e "${1}" ]] || return 0
   if ! [[ -f "${2}" ]] || ! cmp -s "${1}" "${2}"; then
+    [[ -d "${2%/*}" ]] || mkdir -p "${2%/*}"
     cp -vf "${1}" "${2}"
   fi
 }
@@ -304,22 +258,16 @@ if command -v "brew" >/dev/null; then
       sync_if_changed "${DOTFILESDIR}/${i}" "${SANDVAULT_GUEST_HOME}/.${i}"
     done
     sync_if_changed "${DOTFILESDIR}/gitconfig.local.sandvault" "${SANDVAULT_GUEST_HOME}/.gitconfig.local"
-    [[ -d "${SANDVAULT_GUEST_HOME}/bin" ]] || mkdir -p "${SANDVAULT_GUEST_HOME}/bin"
     for i in git gh; do
       sync_if_changed "${DOTFILESDIR}/bin/sandvault-${i}" "${SANDVAULT_GUEST_HOME}/bin/${i}"
     done
-    [[ -d "${SANDVAULT_GUEST_HOME}/.config/opencode" ]] || mkdir -p "${SANDVAULT_GUEST_HOME}/.config/opencode"
     sync_if_changed "${DOTFILESDIR}/opencode.json" "${SANDVAULT_GUEST_HOME}/.config/opencode/opencode.jsonc"
-    [[ -d "${SANDVAULT_GUEST_HOME}/.homebrew" ]] || mkdir -p "${SANDVAULT_GUEST_HOME}/.homebrew"
     sync_if_changed "${DOTFILESDIR}/homebrew/brew.env" "${SANDVAULT_GUEST_HOME}/.homebrew/brew.env"
     sync_if_changed "${DOTFILESDIR}/homebrew/trust.json" "${SANDVAULT_GUEST_HOME}/.homebrew/trust.json"
 
-    for DOTDIR in bundle claude codex; do
-      for DOTFILE in $(dotdir_files "${DOTDIR}"); do
-        [[ "${DOTFILE}" = "codex/hooks.json" ]] && continue
-        [[ -d "${SANDVAULT_GUEST_HOME}/.${DOTFILE%/*}" ]] || mkdir -p "${SANDVAULT_GUEST_HOME}/.${DOTFILE%/*}"
-        sync_if_changed "${DOTFILESDIR}/${DOTFILE}" "${SANDVAULT_GUEST_HOME}/.${DOTFILE}"
-      done
+    for DOTFILE in "${DOTDIR_FILES[@]}"; do
+      [[ "${DOTFILE}" = "codex/hooks.json" ]] && continue
+      sync_if_changed "${DOTFILESDIR}/${DOTFILE}" "${SANDVAULT_GUEST_HOME}/.${DOTFILE}"
     done
 
     for i in ".claude/CLAUDE.md" ".codex/AGENTS.md"; do
@@ -340,10 +288,9 @@ if command -v "brew" >/dev/null; then
         chown_sandvault_if_needed "${SANDVAULT_HOME}/${i}"
       done
 
-      for DOTDIR in claude codex; do
-        for DOTFILE in $(dotdir_files "${DOTDIR}"); do
-          chown_sandvault_if_needed "${SANDVAULT_HOME}/.${DOTFILE}"
-        done
+      for DOTFILE in "${DOTDIR_FILES[@]}"; do
+        [[ "${DOTFILE}" = bundle/* ]] && continue
+        chown_sandvault_if_needed "${SANDVAULT_HOME}/.${DOTFILE}"
       done
     fi
   fi

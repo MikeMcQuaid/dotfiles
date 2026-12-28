@@ -4,7 +4,7 @@
 	# Email used in commit messages.
 	email = mike@mikemcquaid.com
 [include]
-    # OS-specific (e.g. macOS) Git configuration
+	# OS-specific (e.g. macOS) Git configuration
 	path = ~/.gitconfig.local
 [github]
 	# GitHub username for command-line tools.
@@ -39,7 +39,7 @@
 	# Automatically re-apply resolutions if seen again
 	autoupdate = true
 [core]
-	# Exclude everything this file. Used for general exclusions.
+	# Exclude everything in this file. Used for general exclusions.
 	excludesfile = ~/.gitignore
 	# Set attributes on files. Used for general diff improvements.
 	attributesfile = ~/.gitattributes
@@ -52,7 +52,7 @@
 	# Output unicode characters (e.g. emoji).
 	quotepath = on
 [help]
-  # Autocorrect mistyped commands.
+	# Autocorrect mistyped commands.
 	autocorrect = 1
 [alias]
 	## 'New' Commands
@@ -148,7 +148,7 @@
 
 	## Codebase Audit Commands
 	# Show the 20 most-changed files in the last year.
-	churn = !git log --format=format: --name-only --since='1 year ago' \
+	churn = !git log --format= --name-only --since='1 year ago' \
 	      | sort | uniq -c | sort -nr | head -20
 	# Show contributors ranked by commit count.
 	bus-factor = shortlog -sn --no-merges

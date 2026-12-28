@@ -18,7 +18,14 @@ jobs:
       uses: actions/checkout@v7
 
     - name: Validate syntax
-      run: bash -n *.sh
+      shell: bash
+      run: |
+        for file in ./*.sh ./claude/*.sh ./bin/* ./git-hooks/* ./script/*; do
+          read -r first_line < "$file"
+          if [[ "$file" == *.sh || "$first_line" == '#!/bin/bash' ]]; then
+            bash -n "$file"
+          fi
+        done
 
     - name: Test repeated script/setup runs
       run: |

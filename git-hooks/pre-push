@@ -1,6 +1,13 @@
 #!/bin/bash
 set -euo pipefail
 
+# If git did not pipe a ref list on stdin (e.g. stdin is a terminal under a
+# sandboxed git wrapper), there is nothing to verify; exit rather than block
+# forever on `read`.
+if [ -t 0 ]; then
+  exit 0
+fi
+
 check_signatures=true
 if [[ "$(uname -s)" = "Linux" ]] &&
    ! grep -qEi "(Microsoft|WSL)" /proc/version &&
@@ -9,13 +16,6 @@ if [[ "$(uname -s)" = "Linux" ]] &&
    ! git config --get gpg.ssh.defaultKeyCommand &>/dev/null; then
   echo "Warning: Git SSH signing is not set up; skipping push signature checks." >&2
   check_signatures=false
-fi
-
-# If git did not pipe a ref list on stdin (e.g. stdin is a terminal under a
-# sandboxed git wrapper), there is nothing to verify; exit rather than block
-# forever on `read`.
-if [ -t 0 ]; then
-  exit 0
 fi
 
 author_email="$(git config --get user.email)"
@@ -34,8 +34,8 @@ while read -r local_ref local_oid _ remote_oid; do
     revisions+=("${remote_oid}")
   fi
 
-  git rev-list "${revisions[@]}" | while read -r commit; do
-    [[ "$(git show -s --format=%ae "${commit}")" = "${author_email}" ]] || continue
+  git rev-list --no-commit-header --format='%H %ae' "${revisions[@]}" | while read -r commit email; do
+    [[ "${email}" = "${author_email}" ]] || continue
 
     if "${check_signatures}" && [[ ! "$(git show -s '--format=%G?' "${commit}")" =~ ^[GUXY]$ ]]; then
       reject "is not signed or has an invalid signature."
@@ -44,6 +44,7 @@ while read -r local_ref local_oid _ remote_oid; do
     trailers=$(git show -s --format=%B "${commit}" | git interpret-trailers --parse --no-divider) ||
       reject "could not inspect trailers."
 
+    [[ -n "${trailers}" ]] || continue
     if grep -Eiq \
       -e '^((ai-)?(assisted|generated)-by|co-developed-by|model(-used)?|llm|tool):' \
       -e '(^|[^[:alnum:]_])(anthropic|chatgpt|claude|cline|codex|copilot|cursor|deepseek|devin|gemini|gpt-?[0-9]*|grok|llama|mistral|openai|perplexity|qwen|windsurf)([^[:alnum:]_]|$)' \

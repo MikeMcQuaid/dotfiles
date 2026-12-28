@@ -1,5 +1,47 @@
-# always source zprofile regardless of whether this is/isn't a login shell
-source ~/.zprofile
+# Login shells have already sourced zprofile.
+[[ -o login ]] || source ~/.zprofile
+
+# Add Homebrew completions to FPATH
+if [ -n "$HOMEBREW_PREFIX" ]; then
+  FPATH="$HOMEBREW_PREFIX/share/zsh/site-functions:$FPATH"
+fi
+
+# Enable completions
+autoload -U compinit && compinit -C
+
+# Enable regex moving
+autoload -U zmv
+
+# Style ZSH output
+zstyle ':completion:*:descriptions' format '%U%B%F{red}%d%f%b%u'
+zstyle ':completion:*:warnings' format '%BSorry, no matches for: %d%b'
+
+# Case insensitive completion
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
+
+# Expand parameters, commands and arithmetic in prompts
+setopt prompt_subst
+
+# Colourful prompt with Git branch
+git_branch() {
+  local branch
+  branch=$(git symbolic-ref --short HEAD 2>/dev/null) && printf '(%s) ' "$branch"
+}
+
+if [ "$USER" = "root" ]; then
+  PROMPT='%B%F{magenta}'
+elif [ -n "${SANDVAULT}" ]; then
+  PROMPT='%B%F{yellow}'
+elif [ -n "${SSH_CONNECTION}" ]; then
+  PROMPT='%B%F{cyan}'
+else
+  PROMPT='%B%F{green}'
+fi
+export PROMPT="${PROMPT}%m %F{blue}# %f%b"
+export RPROMPT='%B%F{red}$(git_branch)%f%b[%B%F{blue}%~%f%b]'
+
+# more macOS/Bash-like word jumps
+export WORDCHARS=""
 
 # load shared shell configuration
 source ~/.shrc
@@ -7,7 +49,7 @@ source ~/.shrc
 # History file
 export HISTFILE=~/.zsh_history
 
-# Don't show duplicate history entires
+# Don't show duplicate history entries
 setopt hist_find_no_dups
 
 # Remove unnecessary blanks from history

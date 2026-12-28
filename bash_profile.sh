@@ -1,16 +1,12 @@
 # load shared shell configuration
 source ~/.shprofile
 
-# check if this is a login and/or interactive shell
-[ "$0" = "-bash" ] && export LOGIN_BASH=1
-[[ "$-" == *i* ]] && export INTERACTIVE_BASH=1
-
 # Setup Homebrew and RubyGems
 setup_homebrew
 setup_user_gems
 
 # run bashrc if this is a login, interactive shell
-if [ -n "$LOGIN_BASH" ] && [ -n "$INTERACTIVE_BASH" ]; then
+if shopt -q login_shell && [[ $- == *i* ]]; then
   source ~/.bashrc
 fi
 
@@ -33,14 +29,15 @@ shopt -s interactive_comments
 # Correct minor directory changing spelling mistakes
 shopt -s cdspell
 
+[[ $- == *i* ]] || return 0
+
 # Remove broken bash completion
 [ -e "${HOMEBREW_PREFIX}/etc/bash_completion.d/ctest" ] &&
   /bin/rm -f "${HOMEBREW_PREFIX}/etc/bash_completion.d/ctest"
 
 # Bash completion
-[ -n "$INTERACTIVE_BASH" ] && [ -f /etc/profile.d/bash-completion ] &&
-  source /etc/profile.d/bash-completion
-if [ -n "$INTERACTIVE_BASH" ] && command -v brew >/dev/null; then
+[[ -f /etc/profile.d/bash-completion ]] && source /etc/profile.d/bash-completion
+if command -v brew >/dev/null; then
   if [[ -f "${HOMEBREW_PREFIX}/etc/profile.d/bash_completion.sh" ]]; then
     source "${HOMEBREW_PREFIX}/etc/profile.d/bash_completion.sh"
   else
@@ -50,23 +47,21 @@ if [ -n "$INTERACTIVE_BASH" ] && command -v brew >/dev/null; then
   fi
 fi
 
-# Colorful prompt
+# Colourful prompt
 if [ "$USER" = "root" ]; then
-  PS1='\[\033[01;35m\]\h\[\033[01;34m\] \W #\[\033[00m\] '
+  PS1='\[\033[01;35m\]'
 elif [ -n "${SANDVAULT}" ]; then
-  PS1='\[\033[01;33m\]\h\[\033[01;34m\] \W #\[\033[00m\] '
+  PS1='\[\033[01;33m\]'
 elif [ -n "${SSH_CONNECTION}" ]; then
-  PS1='\[\033[01;36m\]\h\[\033[01;34m\] \W #\[\033[00m\] '
+  PS1='\[\033[01;36m\]'
 else
-  PS1='\[\033[01;32m\]\h\[\033[01;34m\] \W #\[\033[00m\] '
+  PS1='\[\033[01;32m\]'
 fi
+PS1+='\h\[\033[01;34m\] \W #\[\033[00m\] '
 
-# only set key bindings on interactive shell
-if [ -n "$INTERACTIVE_BASH" ]; then
-  # fix delete key on macOS
-  [ "$MACOS" ] && bind '"\e[3~" delete-char'
+# fix delete key on macOS
+[ "$MACOS" ] && bind '"\e[3~" delete-char'
 
-  # alternate mappings for Ctrl-U/V to search the history
-  bind '"^u" history-search-backward'
-  bind '"^v" history-search-forward'
-fi
+# alternate mappings for Ctrl-U/V to search the history
+bind '"^u" history-search-backward'
+bind '"^v" history-search-forward'
