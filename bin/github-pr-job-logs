@@ -129,7 +129,10 @@ echo "==> Writing ${JOB_COUNT} ${JOB_NAME_PREFIX:+filtered }job logs into ${OUTP
   echo
 } >"${SUMMARY_PATH}"
 
-export LOG_DIRECTORY REPO_SLUG SUMMARY_PATH
+# Keep summary entries in job order even when downloads finish out of order.
+SUMMARY_DIRECTORY="$(mktemp -d "${OUTPUT_DIRECTORY}/.summary.XXXXXX")"
+trap 'rm -rf "${SUMMARY_DIRECTORY}"' EXIT
+export LOG_DIRECTORY REPO_SLUG SUMMARY_DIRECTORY
 
 jq -j '
   def slug: gsub("[^A-Za-z0-9._-]+"; "-") | gsub("^-+|-+$"; "");
@@ -140,20 +143,23 @@ jq -j '
   | [.key + 1, $job.jobId, $workflow, $name, $job.status // "UNKNOWN", $job.conclusion // "UNKNOWN",
      "\($workflow | slug)--\($name | slug)"]
   | .[] | ., "\u0000"
-' "${MATCHING_JOBS_JSON_PATH}" | xargs -0 -n 7 /bin/bash -c '
+' "${MATCHING_JOBS_JSON_PATH}" | xargs -0 -n 7 -P 4 /bin/bash -c '
   [ -n "${1:-}" ] || exit 0
   printf -v LOG_FILE_NAME "%03d-%s.log" "$1" "$7"
+  printf -v SUMMARY_FILE "%09d" "$1"
   LOG_PATH="${LOG_DIRECTORY}/${LOG_FILE_NAME}"
   ERROR_PATH="${LOG_PATH}.stderr"
   echo "==> Downloading $3 / $4"
-  if gh api --hostname github.com "repos/${REPO_SLUG}/actions/jobs/$2/logs" >"${LOG_PATH}" 2>"${ERROR_PATH}"; then
-    printf "[ok] %s | %s | %s | %s | %s\n" "$2" "$5" "$6" "$3" "${LOG_FILE_NAME}" >>"${SUMMARY_PATH}"
+  if gh api --hostname github.com --allow-escape-sequences \
+    "repos/${REPO_SLUG}/actions/jobs/$2/logs" >"${LOG_PATH}" 2>"${ERROR_PATH}"; then
+    printf "[ok] %s | %s | %s | %s | %s\n" "$2" "$5" "$6" "$3" "${LOG_FILE_NAME}"
     [ -s "${ERROR_PATH}" ] || rm -f "${ERROR_PATH}"
-    exit 0
-  fi
-  printf "[error] %s | %s | %s | %s | %s.stderr\n" "$2" "$5" "$6" "$3" "${LOG_FILE_NAME}" >>"${SUMMARY_PATH}"
+  else
+    printf "[error] %s | %s | %s | %s | %s.stderr\n" "$2" "$5" "$6" "$3" "${LOG_FILE_NAME}"
+  fi >"${SUMMARY_DIRECTORY}/${SUMMARY_FILE}"
 ' _
 
+cat "${SUMMARY_DIRECTORY}"/* >>"${SUMMARY_PATH}"
 DOWNLOAD_FAILURES="$(grep -c '^\[error\]' "${SUMMARY_PATH}" || true)"
 
 echo >>"${SUMMARY_PATH}"
